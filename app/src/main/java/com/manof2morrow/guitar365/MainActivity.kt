@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.manof2morrow.guitar365.data.Progress
 import com.manof2morrow.guitar365.ui.ChordsScreen
 import com.manof2morrow.guitar365.ui.CourseScreen
+import com.manof2morrow.guitar365.ui.ExerciseDetail
+import com.manof2morrow.guitar365.ui.ExercisesScreen
 import com.manof2morrow.guitar365.ui.LessonScreen
 import com.manof2morrow.guitar365.ui.LogScreen
 import com.manof2morrow.guitar365.ui.TodayScreen
@@ -41,9 +43,9 @@ import com.manof2morrow.guitar365.ui.ToolsScreen
 enum class Tab(val label: String, val icon: ImageVector) {
     Today("Today", Icons.Default.Home),
     Course("Course", Icons.AutoMirrored.Filled.List),
+    Exercises("Exercises", Icons.Default.Favorite),
     Chords("Chords", Icons.Default.Star),
     Tools("Tools", Icons.Default.Build),
-    Log("Log", Icons.Default.DateRange),
 }
 
 enum class Tool(val label: String) { Tuner("Tuner"), Metronome("Metronome"), ChordCheck("Chord Check") }
@@ -52,6 +54,8 @@ enum class Tool(val label: String) { Tuner("Tuner"), Metronome("Metronome"), Cho
 class AppState(val progress: Progress) {
     var tab by mutableStateOf(Tab.Today)
     var openLesson by mutableStateOf<Int?>(null)
+    var openExercise by mutableStateOf<String?>(null)
+    var showLog by mutableStateOf(false)
     var tool by mutableStateOf(Tool.Tuner)
     var metronomeBpm by mutableStateOf(70)
     var checkTarget by mutableStateOf("Em")
@@ -59,6 +63,8 @@ class AppState(val progress: Progress) {
     fun openTool(t: Tool) {
         tool = t
         openLesson = null
+        openExercise = null
+        showLog = false
         tab = Tab.Tools
     }
 }
@@ -92,8 +98,13 @@ fun App() {
     val context = LocalContext.current
     val state = remember { AppState(Progress(context.applicationContext)) }
 
-    BackHandler(enabled = state.openLesson != null || state.tab != Tab.Today) {
-        if (state.openLesson != null) state.openLesson = null else state.tab = Tab.Today
+    BackHandler(enabled = state.openExercise != null || state.openLesson != null || state.showLog || state.tab != Tab.Today) {
+        when {
+            state.openExercise != null -> state.openExercise = null
+            state.openLesson != null -> state.openLesson = null
+            state.showLog -> state.showLog = false
+            else -> state.tab = Tab.Today
+        }
     }
 
     Scaffold(
@@ -101,8 +112,8 @@ fun App() {
             NavigationBar {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
-                        selected = state.tab == t && state.openLesson == null,
-                        onClick = { state.openLesson = null; state.tab = t },
+                        selected = state.tab == t && state.openLesson == null && state.openExercise == null && !state.showLog,
+                        onClick = { state.openLesson = null; state.openExercise = null; state.showLog = false; state.tab = t },
                         icon = { Icon(t.icon, contentDescription = t.label) },
                         label = { Text(t.label) },
                     )
@@ -112,14 +123,19 @@ fun App() {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             val lesson = state.openLesson
-            if (lesson != null) {
+            val exercise = state.openExercise
+            if (exercise != null) {
+                ExerciseDetail(state, exercise)
+            } else if (lesson != null) {
                 LessonScreen(state, lesson)
+            } else if (state.showLog) {
+                LogScreen(state)
             } else when (state.tab) {
                 Tab.Today -> TodayScreen(state)
                 Tab.Course -> CourseScreen(state)
+                Tab.Exercises -> ExercisesScreen(state)
                 Tab.Chords -> ChordsScreen(state)
                 Tab.Tools -> ToolsScreen(state)
-                Tab.Log -> LogScreen(state)
             }
         }
     }

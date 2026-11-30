@@ -70,6 +70,10 @@ fun TodayScreen(state: AppState) {
             }
         }
 
+        OutlinedButton(onClick = { state.showLog = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Practice log (${p.log.size} sessions)")
+        }
+
         SectionCard {
             Text("Quick tools", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

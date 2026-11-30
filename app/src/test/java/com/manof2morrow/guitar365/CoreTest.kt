@@ -6,6 +6,8 @@ import com.manof2morrow.guitar365.audio.detectPitch
 import com.manof2morrow.guitar365.data.Chord
 import com.manof2morrow.guitar365.data.Chords
 import com.manof2morrow.guitar365.data.Curriculum
+import com.manof2morrow.guitar365.data.Exercises
+import com.manof2morrow.guitar365.audio.StrumListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -37,6 +39,14 @@ class CoreTest {
             assertEquals(i + 1, l.day)
             assertTrue("day ${l.day} has no steps", l.steps.isNotEmpty())
             l.chords.forEach { assertNotNull("day ${l.day}: unknown chord $it", Chords[it]) }
+            assertTrue("day ${l.day} too short: ${l.minutes}", l.minutes >= 25)
+            l.steps.forEach { st ->
+                st.exercise?.let { id ->
+                    val ex = Exercises[id]
+                    assertNotNull("day ${l.day}: unknown exercise $id", ex)
+                    assertTrue("day ${l.day} uses $id before unlock ${ex!!.unlockDay}", ex.unlockDay <= l.day)
+                }
+            }
         }
         Curriculum.weeks.forEach { w -> (w.chords + w.progression).forEach { assertNotNull("week ${w.n}: $it", Chords[it]) } }
         // every progression chord is unlocked by the time it's used
@@ -51,7 +61,9 @@ class CoreTest {
         listOf(1, 4, 9, 15, 50, 100, 182, 250, 364, 365).forEach { d ->
             val l = Curriculum.lesson(d); println("Day $d [w${l.week}] ${l.title} (${l.minutes}m, bpm=${l.bpm}) chords=${l.chords}")
         }
-        println("--- Day 59 steps:"); Curriculum.lesson(59).steps.forEach { println("  * $it") }
+        for (d in listOf(1, 59)) { println("--- Day $d (${Curriculum.lesson(d).minutes} min):"); Curriculum.lesson(d).steps.forEach { println("  * ${it.minutes}m ${it.title}: ${it.text.take(90)} ${it.exercise ?: ""}") } }
+        println("Lesson minutes range: ${Curriculum.lessons.minOf { it.minutes }}-${Curriculum.lessons.maxOf { it.minutes }}")
+        println(Exercises["spider"]!!.tab!!.lines().take(6).joinToString("\n"))
     }
 
     @Test fun chordPitchClasses() {
@@ -132,6 +144,18 @@ class CoreTest {
         val muted = Chord("Em-muted", intArrayOf(0, 2, 2, -1, -1, 0), intArrayOf(0, 2, 3, 0, 0, 0))
         val r = analyze(strum(muted, 0.004, 0.02), Chords["Em"]!!)
         println("Em with G+B muted -> ${r.verdict}, missing ${r.missingNotes}")
+
+        // hands-free listener: silence, strum, ring, silence, second strum
+        val audio = FloatArray(SAMPLE_RATE) + strum(Chords["G"]!!, 0.004, 0.02) + FloatArray(SAMPLE_RATE) + strum(Chords["G"]!!, 0.004, 0.02)
+        val an = ChordAnalyzer()
+        var strums = 0
+        val verdicts = mutableListOf<ChordAnalyzer.Verdict>()
+        val listener = StrumListener(an, onLevel = {}, onStrum = { strums++ }, onCaptured = { verdicts += an.evaluate(Chords["G"]!!).verdict })
+        var j = 0
+        while (j + ChordAnalyzer.FRAME <= audio.size) { listener.feed(audio.copyOfRange(j, j + ChordAnalyzer.FRAME)); j += ChordAnalyzer.HOP }
+        println("Listener: strums=$strums verdicts=$verdicts")
+        assertEquals(2, strums)
+        assertEquals(listOf(ChordAnalyzer.Verdict.GOOD, ChordAnalyzer.Verdict.GOOD), verdicts)
 
         // silence
         assertEquals(ChordAnalyzer.Verdict.SILENT, analyze(FloatArray(SAMPLE_RATE * 3), Chords["Em"]!!).verdict)

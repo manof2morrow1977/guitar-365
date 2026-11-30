@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +44,9 @@ fun LogScreen(state: AppState) {
         Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item {
+            IconButton(onClick = { state.showLog = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        }
         item {
             ScreenTitle("Practice log", "${p.totalMinutes} minutes over ${p.log.map { it.epochDay }.distinct().size} days")
         }

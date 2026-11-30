@@ -145,3 +145,41 @@ fun fft(re: DoubleArray, im: DoubleArray) {
         len = len shl 1
     }
 }
+
+/**
+ * Hands-free chord checking: waits for a strum (a sudden jump in loudness),
+ * captures the next few seconds, then reports and waits for the next strum.
+ * Call [feed] from the mic thread.
+ */
+class StrumListener(
+    private val analyzer: ChordAnalyzer,
+    private val captureFrames: Int = 32, // ~3 seconds at 4096-sample hops
+    private val onLevel: (Float) -> Unit,
+    private val onStrum: () -> Unit,
+    private val onCaptured: () -> Unit,
+) {
+    private var capturing = false
+    private var count = 0
+    private var prevLevel = 0f
+
+    fun feed(frame: FloatArray) {
+        val level = rms(frame)
+        onLevel(level)
+        if (!capturing) {
+            if (level > 0.015f && level > 2f * prevLevel) {
+                analyzer.reset()
+                analyzer.add(frame)
+                capturing = true
+                count = 1
+                onStrum()
+            }
+        } else {
+            analyzer.add(frame)
+            if (++count >= captureFrames) {
+                capturing = false
+                onCaptured()
+            }
+        }
+        prevLevel = level
+    }
+}

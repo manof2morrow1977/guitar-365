@@ -1,17 +1,21 @@
 package com.manof2morrow.guitar365.data
 
+/** One timed block of a lesson. [exercise] links to the Exercises library. */
+data class Step(val minutes: Int, val title: String, val text: String, val exercise: String? = null)
+
 data class Lesson(
     val day: Int,
     val week: Int,
     val dayOfWeek: Int,
     val title: String,
     val focus: String,
-    val minutes: Int,
-    val steps: List<String>,
+    val steps: List<Step>,
     val chords: List<String>,
     val bpm: Int?,
     val tip: String,
-)
+) {
+    val minutes: Int get() = steps.sumOf { it.minutes }
+}
 
 data class Week(
     val n: Int,
@@ -30,9 +34,9 @@ object Curriculum {
     const val TOTAL_DAYS = 365
 
     val weeks: List<Week> = listOf(
-        Week(1, "Getting started", "Hold the guitar, tune it, and play your first chord.",
-            "This week is all about the basics: posture, tuning, picking and your first chord, E minor.",
-            chords = listOf("Em"), progression = listOf("Em"), pattern = "D D D D (four downstrokes per bar)", bpm = 50,
+        Week(1, "Getting started", "Tune, pick, read tab and play your first two chords.",
+            "Posture, tuning, picking, reading tab, and your first two chords: E minor and A minor.",
+            chords = listOf("Em", "Am"), progression = listOf("Em", "Am"), pattern = "D D D D (four downstrokes per bar)", bpm = 50,
             drill = "Spider exercise: frets 1-2-3-4 on each string with fingers 1-2-3-4.",
             tip = "Short practice every day beats one long session a week."),
         Week(2, "Your second chord: Am", "Play Am cleanly and switch between Em and Am.",
@@ -297,15 +301,26 @@ object Curriculum {
             tip = "Look how far you've come since that first Em chord."),
     )
 
-    private val warmups = listOf(
-        "Warm-up: spider exercise, frets 1-2-3-4 on every string, up and down (2 minutes).",
-        "Warm-up: shake out your hands, then strum each open string slowly while checking your posture.",
-        "Warm-up: chromatic walk, 1-2-3-4 on the low E string, shift up one fret and repeat up to fret 5 and back.",
-        "Warm-up: play every chord you know so far, 2 strums each, as smoothly as you can.",
+
+    /** Exercise from the library that each week focuses on. */
+    private val weekExercise = mapOf(
+        1 to "open-picking", 2 to "lift-place", 3 to "one-minute", 4 to "muted-strum", 5 to "anchor",
+        6 to "tremolo", 7 to "one-minute", 8 to "folk-strum", 9 to "string-skip", 10 to "backbeat",
+        11 to "early-change", 12 to "marathon", 13 to "ode-to-joy", 14 to "pima", 15 to "independence",
+        16 to "early-change", 17 to "trills", 18 to "pentatonic-box1", 19 to "tremolo", 20 to "chromatic-walk",
+        21 to "travis-thumb", 22 to "backbeat", 23 to "speed-ladder", 24 to "barre-builder", 25 to "barre-builder",
+        26 to "marathon", 27 to "pentatonic-3s", 28 to "one-minute", 29 to "barre-builder", 30 to "early-change",
+        31 to "string-skip", 32 to "g-major-scale", 33 to "bend-pitch", 34 to "vibrato", 35 to "backbeat",
+        36 to "pentatonic-3s", 37 to "one-minute", 38 to "pima", 39 to "funk-16ths", 40 to "clap-count",
+        41 to "speed-ladder", 42 to "g-major-scale", 43 to "chromatic-walk", 44 to "independence", 45 to "speed-ladder",
+        46 to "trills", 47 to "marathon", 48 to "speed-ladder", 49 to "one-minute", 50 to "marathon",
+        51 to "travis-thumb", 52 to "marathon",
     )
 
+    fun exerciseForWeek(n: Int): Exercise = Exercises[weekExercise.getValue(n)]!!
+
     private val generalTips = listOf(
-        "Stop before your fingertips get too sore. Calluses build with daily short sessions.",
+        "Stop before your fingertips get too sore. Calluses build with daily sessions.",
         "Slow and correct beats fast and sloppy. Speed comes on its own.",
         "Practise with the metronome. Steady time is what makes playing sound good.",
         "Relax your shoulders and jaw. Tension slows you down.",
@@ -338,179 +353,182 @@ object Curriculum {
         return out
     }
 
+    private fun material(w: Week) =
+        if (w.progression.isNotEmpty()) "${w.progression.joinToString(" - ")} (pattern: ${w.pattern})" else w.drill
+
+    private fun warmUp(day: Int): Step {
+        val options = Exercises.unlockedBy(day).filter { it.category == ExerciseCategory.WarmUp || it.id == "independence" }
+        val ex = options[day % options.size]
+        return Step(5, "Warm-up", "Tune up with the Tuner, then: ${ex.name}. ${ex.goal}", ex.id)
+    }
+
+    private fun review(w: Week, d: Int): Step? {
+        val back = intArrayOf(1, 2, 3, 1, 4, 2)[(d - 1).coerceIn(0, 5)]
+        val n = (w.n - back).coerceAtLeast(1)
+        val old = week(n)
+        val extra = if (old.chords.isNotEmpty()) " Then Chord Check one of: ${old.chords.joinToString()}." else ""
+        return Step(5, "Review: week $n", "${old.title}. ${material(old)}.$extra")
+    }
+
     private fun generate(w: Week, d: Int): Lesson {
         val day = (w.n - 1) * 7 + d
-        val prev = weeks.getOrNull(w.n - 2)
         val hasChords = w.chords.isNotEmpty()
         val distinct = w.progression.distinct()
         val hasProg = distinct.isNotEmpty()
         val prog = w.progression.joinToString(" - ")
-        val warmup = warmups[(w.n + d) % warmups.size]
-        val minutes = minOf(10 + w.n / 2, 35) + if (d == 7) 5 else 0
-        val chordsToShow = w.chords.ifEmpty { distinct }
-        val material = if (hasProg) "$prog (pattern: ${w.pattern})" else w.drill
-        val tip = if (d == 1) w.tip else generalTips[(day) % generalTips.size]
+        val mat = material(w)
+        val main = (12 + w.n / 3).coerceAtMost(24)
+        val ex = exerciseForWeek(w.n)
+        val exMinutes = maxOf(ex.minutes, 5 + w.n / 10)
+        val tip = if (d == 1) w.tip else generalTips[day % generalTips.size]
         val slow = (w.bpm - 10).coerceAtLeast(40)
 
-        val (title, steps, bpm) = when (d) {
-            1 -> Triple(
-                "Learn: ${w.title}",
-                buildList {
-                    add("Tune up with the Tuner.")
-                    add(warmup)
-                    add(w.explain)
-                    w.chords.forEach { add("Learn $it: place one finger at a time using the diagram below, then pick each string slowly and fix any that buzz or are muted.") }
-                    add("Technique: ${w.drill}")
-                },
-                null,
-            )
-            2 -> Triple(
-                "Slow and clean",
-                buildList {
-                    add("Tune up and warm up.")
-                    if (hasChords) add("For each new chord (${w.chords.joinToString()}): form it, strum 4 slow times, let go, rebuild. Repeat 5 times per chord.")
-                    add("At $slow BPM: ${w.drill}")
-                    if (hasChords) add("Use Chord Check on each new chord until it says it sounds right.")
-                    else if (hasProg) add("Play $prog very slowly, one strum per chord, making every string ring.")
-                },
-                slow,
-            )
+        val steps = mutableListOf(warmUp(day))
+        review(w, d)?.let { steps += it }
+
+        val title: String
+        val bpm: Int?
+        when (d) {
+            1 -> {
+                title = "Learn: ${w.title}"; bpm = null
+                steps += Step(3, "This week", w.explain)
+                if (hasChords) w.chords.forEach {
+                    steps += Step(maxOf(3, main / w.chords.size), "Learn $it",
+                        "Place one finger at a time using the diagram. Pick each string slowly and fix any that buzz or are muted. Strum it 10 times, letting go and re-forming it each time. Finish with Chord Check.")
+                } else steps += Step(main / 2, "New skill", w.drill)
+                steps += Step(main / 2, "Try it in context",
+                    if (hasProg) "Play $prog very slowly, 4 strums per chord. Don't worry about tempo yet." else "Repeat the new skill at a slow, comfortable tempo: ${w.pattern}.")
+            }
+            2 -> {
+                title = "Slow and clean"; bpm = slow
+                if (hasChords) steps += Step(main / 2, "Shape drill",
+                    "For each new chord (${w.chords.joinToString()}): form it, strum 4 slow times, let go, rebuild. 5 times per chord, then Chord Check each one.")
+                steps += Step(main / 2 + if (hasChords) 0 else main / 2, "Slow practice at $slow BPM", w.drill)
+                if (hasProg) steps += Step(4, "Slow progression", "Play $prog at $slow BPM, one strum per beat, making every string ring.")
+            }
             3 -> if (distinct.size >= 2) {
+                title = "Chord changes"; bpm = null
                 val pairs = distinct.zipWithNext().map { "${it.first}-${it.second}" } +
                     if (distinct.size > 2) listOf("${distinct.last()}-${distinct.first()}") else emptyList()
-                Triple(
-                    "Chord changes",
-                    listOf(
-                        warmup,
-                        "One-minute changes. For each pair (${pairs.joinToString()}), switch back and forth for 60 seconds, strumming once per change. Count your changes.",
-                        "Write your best count in the practice log. You'll beat it later.",
-                        "Choose the hardest pair and do 2 more rounds.",
-                        "Look for 'anchor' fingers that can stay put or slide between the two shapes.",
-                    ),
-                    null,
-                )
-            } else Triple(
-                "Technique deep-dive",
-                listOf(
-                    warmup,
-                    "Round 1 (3 min): ${w.drill} Go as slowly as you need to be perfect.",
-                    "Round 2 (3 min): same exercise with your eyes closed or looking away from your hands.",
-                    "Round 3 (3 min): with the metronome at $slow BPM.",
-                    "Rest your hands for a minute between rounds.",
-                ),
-                slow,
-            )
-            4 -> Triple(
-                "Rhythm: put it together",
-                buildList {
-                    add("Tune up and warm up.")
-                    add("Metronome at ${w.bpm} BPM.")
-                    if (hasProg) add("Play $prog with this pattern: ${w.pattern}. One bar (4 beats) per chord.")
-                    else add("${w.drill} Play in time with the metronome (${w.pattern}).")
-                    add("Play for 3 minutes without stopping. If you slip, keep your strumming hand moving and catch the next beat.")
-                },
-                w.bpm,
-            )
-            5 -> Triple(
-                "Tempo up",
-                listOf(
-                    "Warm up at ${w.bpm} BPM for 2 minutes: $material",
-                    "Raise to ${w.bpm + 10} BPM and play the same thing.",
-                    "If it's clean 3 times in a row, try ${w.bpm + 20} BPM. If not, drop back 5 BPM and build up again.",
-                    "Finish slow: one minute at $slow BPM with a completely relaxed hand.",
-                ),
-                w.bpm + 10,
-            )
-            6 -> Triple(
-                "Make music",
-                listOf(
-                    "Tune up and warm up.",
-                    "Play it like a song, 4 rounds: soft, medium, loud, soft. $material",
-                    "Record yourself on your phone and listen back. What sounds best? What's the weakest spot?",
-                    w.tip,
-                    "Free play: 5 minutes of anything you like using what you know.",
-                ),
-                w.bpm,
-            )
-            else -> Triple(
-                "Review week ${w.n}",
-                buildList {
-                    add("Tune by ear first, then check yourself with the Tuner.")
-                    if (prev != null) add("Last week (${prev.title}): ${if (prev.progression.isNotEmpty()) prev.progression.joinToString(" - ") else prev.drill} (3 minutes).")
-                    add("This week at ${w.bpm} BPM: $material")
-                    if (hasChords) add("Chord Check every chord from this week: ${w.chords.joinToString()}.")
-                    add("In your practice log, write one thing that improved and one thing to keep working on.")
-                },
-                w.bpm,
-            )
+                steps += Step(main, "One-minute changes",
+                    "For each pair (${pairs.joinToString()}): switch back and forth for 60 seconds, strumming once per change, and count your changes. Rest 30 seconds between pairs. Write your best count in the practice log.", "one-minute")
+                steps += Step(4, "Hardest pair",
+                    "Take the pair with the lowest count. Do it in slow motion 10 times, watching which finger lands last. Then 2 more one-minute rounds.")
+            } else {
+                title = "Technique deep-dive"; bpm = slow
+                steps += Step(main / 3, "Round 1: perfect", "${w.drill} As slowly as you need to be perfect.")
+                steps += Step(main / 3, "Round 2: by feel", "Same exercise without looking at your hands.")
+                steps += Step(main / 3, "Round 3: in time", "Same exercise with the metronome at $slow BPM.")
+            }
+            4 -> {
+                title = "Rhythm: put it together"; bpm = w.bpm
+                steps += Step(main / 2, "Groove at ${w.bpm} BPM",
+                    if (hasProg) "Play $prog with this pattern: ${w.pattern}. One bar (4 beats) per chord." else "${w.drill} In time with the metronome (${w.pattern}).")
+                steps += Step(main / 2, "Non-stop run",
+                    "Play for 3 minutes without stopping, twice. If you slip, keep your strumming hand moving and catch the next beat.")
+            }
+            5 -> {
+                title = "Tempo up"; bpm = w.bpm + 10
+                steps += Step(main / 3, "Ladder up", "Start at ${w.bpm} BPM: $mat. Then ${w.bpm + 10} BPM.", "speed-ladder")
+                steps += Step(main / 3, "Push", "If it's clean 3 times in a row, try ${w.bpm + 20} BPM. If not, drop back 5 BPM and build up again. Note your top clean tempo in the log.")
+                steps += Step(main / 3, "Slow and relaxed", "Play it at $slow BPM with a completely relaxed hand. Notice how much easier it feels now.")
+            }
+            6 -> {
+                title = "Make music"; bpm = w.bpm
+                steps += Step(main / 2, "Play it like a song", "4 rounds: soft, medium, loud, soft. $mat")
+                steps += Step(main / 2, "Record and listen",
+                    "Record yourself on your phone and listen back. What sounds best? What's the weakest spot? Practise just that spot for 3 minutes, then record again.")
+            }
+            else -> {
+                title = "Review week ${w.n}"; bpm = w.bpm
+                steps += Step(main / 2, "This week at ${w.bpm} BPM", mat)
+                if (hasChords) steps += Step(4, "Chord Check", "Check every chord from this week: ${w.chords.joinToString()}.")
+                steps += Step(main / 2, "Check-in",
+                    "Play everything from this week once more, then write in your practice log: one thing that improved, one thing to keep working on.")
+            }
         }
-        return Lesson(day, w.n, d, title, w.goal, minutes, steps, chordsToShow, bpm, tip)
+        steps += Step(exMinutes, "Exercise: ${ex.name}", ex.goal, ex.id)
+        steps += Step(5, "Free play", "Play anything you like with what you know. Have fun with it.")
+        return Lesson(day, w.n, d, title, w.goal, steps, w.chords.ifEmpty { distinct }, bpm, tip)
     }
 
     private fun week1(): List<Lesson> {
-        val w = weeks[0]
-        fun l(d: Int, title: String, focus: String, minutes: Int, steps: List<String>, chords: List<String> = emptyList(), bpm: Int? = null, tip: String) =
-            Lesson(d, 1, d, title, focus, minutes, steps, chords, bpm, tip)
+        fun l(d: Int, title: String, focus: String, steps: List<Step>, chords: List<String>, bpm: Int?, tip: String) =
+            Lesson(d, 1, d, title, focus, steps, chords, bpm, tip)
+        val tune = Step(3, "Tune up", "Open the Tuner, tap each string's button and tune until it's green. Tightening raises the pitch, loosening lowers it.")
         return listOf(
-            l(1, "Meet your guitar", "Get comfortable and learn the strings.", 10, listOf(
-                "Learn the parts: headstock and tuning pegs, neck, frets (metal strips), body and bridge.",
-                "Posture: sit up straight with the guitar body on your right leg (left leg if you play left-handed), the neck angled slightly upward.",
-                "The strings, from thickest to thinnest: E A D G B E. Remember it as 'Eddie Ate Dynamite, Good Bye Eddie'.",
-                "Open the Tuner and tune each string, one at a time, until the needle is centred and green.",
-                "Pluck each open string 4 times, saying its name out loud.",
-            ), tip = "Your fingertips will feel tender for the first couple of weeks. That's normal."),
-            l(2, "The pick and open strings", "Hold a pick and play steady notes.", 10, listOf(
-                "Tune up.",
-                "Hold the pick between your thumb and the side of your index finger, with just the tip showing.",
-                "Metronome at 50 BPM: one downstroke on the low E string per click, 8 times. Then each other string.",
-                "Now try down-up on each string: down on the click, up halfway between clicks.",
-                "Strum all six open strings together, slowly, 8 times.",
-            ), bpm = 50, tip = "Grip the pick firmly enough that it doesn't spin, loosely enough that your hand stays relaxed."),
-            l(3, "Fretting your first notes", "Press the strings cleanly.", 10, listOf(
-                "Tune up.",
-                "Press the low E string just behind the 1st fret with the tip of your index finger. Pick it. Adjust until it rings clearly.",
-                "Thumb goes behind the neck, roughly opposite your middle finger.",
-                "${w.drill} Very slowly, one note at a time.",
-                "If a note buzzes, move your finger closer to the fret rather than pressing harder.",
-            ), tip = "Keep your fingernails on your fretting hand short."),
-            l(4, "Your first chord: Em", "Play E minor cleanly.", 12, listOf(
-                "Tune up and do the spider exercise once through.",
-                "Em: 2nd finger on the A string, 2nd fret; 3rd finger on the D string, 2nd fret (see the diagram).",
-                "Pick each string one at a time, from low E to high e. Every string should ring.",
-                "Strum all six strings slowly. Let it ring.",
-                "Use Chord Check to see if your Em sounds right.",
-            ), chords = listOf("Em"), tip = "Arch your fingers so they don't touch the strings next to them."),
-            l(5, "Strumming Em", "Strum in time.", 12, listOf(
-                "Tune up and form Em.",
-                "Metronome at 50 BPM: 4 downstrokes per bar (one per click). Play 8 bars.",
-                "Keep your wrist loose and strum from the elbow.",
-                "Every 4 bars, let go of the chord and re-form it as fast as you can.",
-            ), chords = listOf("Em"), bpm = 50, tip = "Tap your foot with the click."),
-            l(6, "Building strength", "Train your fingers.", 12, listOf(
-                "Tune up.",
-                "Lift-and-place: lift your fingers off Em and drop them back on, 20 times.",
-                "Spider exercise: 1-2-3-4 on each string, twice through.",
-                "Metronome at 55 BPM: strum Em, 4 downstrokes per bar, 2 minutes.",
-            ), chords = listOf("Em"), bpm = 55, tip = generalTips[0]),
-            l(7, "Week 1 review", "Check what you've learned.", 15, listOf(
-                "Tune all six strings on your own with the Tuner.",
-                "Name each open string out loud as you pick it.",
-                "Play Em at 55, then 60 BPM, 4 downstrokes per bar.",
-                "Chord Check your Em.",
-                "Log your practice and write down how your fingertips feel compared with day 1.",
-            ), chords = listOf("Em"), bpm = 60, tip = "One week down! Daily practice is the whole secret."),
+            l(1, "Setup, tuning and your first chord", "Get set up properly and play E minor.", listOf(
+                Step(3, "Posture",
+                    "Sit up straight with the guitar body on your right leg (left leg if left-handed), neck angled slightly up. The strings from thickest to thinnest are E A D G B E: 'Eddie Ate Dynamite, Good Bye Eddie'."),
+                Step(5, "Tune up",
+                    "Open the Tuner. Tap the E button, pick the thickest string, and turn its peg until the needle sits in the middle and goes green. Repeat for A, D, G, B and e. Tightening raises the pitch."),
+                Step(5, "Exercise: open-string picking", "Hold the pick between thumb and the side of your index finger. Even downstrokes on each string.", "open-picking"),
+                Step(7, "Learn Em",
+                    "Finger 2 on the A string, 2nd fret; finger 3 on the D string, 2nd fret. Pick each string one at a time: all six should ring. Arch your fingers so they don't touch other strings. Then use Chord Check."),
+                Step(5, "Strum Em in time", "Metronome at 50 BPM. Strum all six strings once per click, 4 per bar, for 8 bars. Every 4 bars, let go and re-form the chord."),
+                Step(3, "Free play", "Strum Em slowly and loudly, then softly. Try playing faster or slower than the click."),
+            ), listOf("Em"), 50, "Your fingertips will be sore for the first couple of weeks. That's normal and it passes."),
+            l(2, "Spider and clean strumming", "Train your fingers and strum steadily.", listOf(
+                tune,
+                Step(6, "Exercise: spider", "One finger per fret across all strings. This builds strength and accuracy.", "spider"),
+                Step(5, "Exercise: lift and place (Em)", "20 lifts. Make the shape land in one go.", "lift-place"),
+                Step(6, "Em arpeggio",
+                    "Hold Em and pick each string from low E to high e, one per click at 60 BPM, then back down. Every note should ring. If one is dead, adjust your fingers."),
+                Step(5, "Bass and strum", "Pick the low E string on beat 1, then strum on beats 2, 3 and 4. Repeat for 2 minutes."),
+                Step(3, "Free play", "Mix strums and single notes on Em however you like."),
+            ), listOf("Em"), 60, "Keep your thumb behind the neck, roughly behind your middle finger."),
+            l(3, "Reading tab: your first melody", "Read tab and play a real tune.", listOf(
+                tune,
+                Step(5, "Exercise: clap and count", "Feel the beat first.", "clap-count"),
+                Step(10, "Exercise: Ode to Joy", "Your first melody, on the top two strings.", "ode-to-joy"),
+                Step(5, "Exercise: spider", "Two rounds, a little faster than yesterday.", "spider"),
+                Step(5, "Em strum", "Strum Em at 60 BPM, 4 per bar, for 2 minutes without stopping."),
+            ), listOf("Em"), 60, "Use one finger per fret: fret 1 = finger 1, fret 3 = finger 3."),
+            l(4, "Your second chord: Am", "Learn A minor.", listOf(
+                tune,
+                Step(5, "Exercise: spider", "Warm up all four fingers.", "spider"),
+                Step(8, "Learn Am",
+                    "Same shape as Em for fingers 2 and 3, moved over one string (D and G strings, 2nd fret), plus finger 1 on the B string, 1st fret. Don't play the low E string. Pick each string, then strum, then Chord Check."),
+                Step(5, "Exercise: lift and place (Am)", "20 lifts.", "lift-place"),
+                Step(4, "Ode to Joy", "Play the melody twice from memory if you can."),
+                Step(3, "Free play", "Strum Am and Em. Hear the difference in mood?"),
+            ), listOf("Em", "Am"), null, "Arch your first finger so the high e string still rings."),
+            l(5, "Changing chords: Em to Am", "Switch between your two chords.", listOf(
+                tune,
+                Step(4, "Exercise: open-string picking", "Down-up this time.", "open-picking"),
+                Step(5, "Slow-motion change",
+                    "Em to Am: fingers 2 and 3 move across one string together, then finger 1 drops on. Do it slowly 20 times without strumming."),
+                Step(6, "Strum the change", "Metronome at 50 BPM: 4 strums Em, 4 strums Am, repeat for 3 minutes. Keep strumming even if the chord isn't ready."),
+                Step(5, "Exercise: spider", "Two rounds.", "spider"),
+                Step(3, "Free play", "Make up a pattern using Em and Am."),
+            ), listOf("Em", "Am"), 50, "Move fingers 2 and 3 as one unit."),
+            l(6, "Rhythm and melody", "Combine everything from this week.", listOf(
+                tune,
+                Step(5, "Exercise: clap and count", "Clap on 2 and 4, then strum on 2 and 4.", "clap-count"),
+                Step(6, "Em-Am groove", "Metronome at 55 BPM: Em 4 strums, Am 4 strums. Make beat 1 of each bar a little louder."),
+                Step(6, "Ode to Joy at tempo", "Play the melody at 70 BPM, one note per click.", "ode-to-joy"),
+                Step(5, "Record yourself", "Record 30 seconds of Em-Am strumming and the melody. Listen back."),
+            ), listOf("Em", "Am"), 55, "Short daily practice beats one long session a week."),
+            l(7, "Week 1 review", "Check what you've learned.", listOf(
+                Step(4, "Tune by yourself", "Tune all six strings with the Tuner, naming each one out loud."),
+                Step(5, "Exercise: spider", "Try 70 BPM.", "spider"),
+                Step(5, "Chord Check", "Check Em and Am. Fix anything that doesn't pass."),
+                Step(6, "Em-Am at 60 BPM", "4 strums each, 3 minutes non-stop."),
+                Step(5, "Exercise: one-minute changes", "Em to Am. Write your count in the log: next week you'll beat it.", "one-minute"),
+                Step(3, "Ode to Joy", "Once through from memory."),
+            ), listOf("Em", "Am"), 60, "One week down! Daily practice is the whole secret."),
         )
     }
 
     private fun graduation() = Lesson(
-        365, 52, 8, "Graduation day", "Celebrate a full year of guitar.", 40, listOf(
-            "Tune up and warm up with the spider exercise and the A minor pentatonic.",
-            "Play your 3 performance songs from start to finish. Record them.",
-            "Listen to the C-G-Am-F recording from day 182 (week 26), then to today's. Hear the difference.",
-            "Play every chord in your chord library, 2 strums each.",
-            "In your practice log, write down what you can do now that you couldn't on day 1.",
-            "What's next? Learn a full song you love, play with other people, or start the course again at a faster tempo.",
-        ), Chords.all.map { it.name }.filter { it in setOf("Em", "C", "G", "F", "Bm") }, null,
+        365, 52, 8, "Graduation day", "Celebrate a full year of guitar.", listOf(
+            Step(5, "Warm-up", "Spider exercise and the A minor pentatonic.", "spider"),
+            Step(15, "Performance", "Play your 3 performance songs from start to finish. Record them."),
+            Step(5, "Then and now", "Listen to your C-G-Am-F recording from day 182 (week 26), then to today's. Hear the difference."),
+            Step(5, "Chord marathon", "Every chord in your library, 2 strums each.", "marathon"),
+            Step(5, "Reflect", "In your practice log, write what you can do now that you couldn't on day 1."),
+            Step(5, "What's next", "Learn a full song you love, play with other people, or start the course again at a faster tempo."),
+        ), listOf("Em", "C", "G", "F", "Bm"), null,
         "365 days. You're a guitarist.",
     )
 }

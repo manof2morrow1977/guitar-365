@@ -1,6 +1,5 @@
 package com.manof2morrow.guitar365.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,17 +59,24 @@ fun LessonScreen(state: AppState, day: Int) {
             IconButton(onClick = { state.openLesson = day - 1 }, enabled = day > 1) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day") }
             IconButton(onClick = { state.openLesson = day + 1 }, enabled = day < Curriculum.TOTAL_DAYS) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day") }
         }
-        ScreenTitle("Day $day: ${lesson.title}", "${lesson.focus}  ·  ~${lesson.minutes} min")
+        ScreenTitle("Day $day: ${lesson.title}", "${lesson.focus}  ·  ${lesson.minutes} min")
 
         SectionCard {
-            Text("Steps", fontWeight = FontWeight.Bold)
-            lesson.steps.forEachIndexed { i, step ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { if (i in ticked) ticked.remove(i) else ticked.add(i) },
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Checkbox(checked = i in ticked, onCheckedChange = { if (it) ticked.add(i) else ticked.remove(i) })
-                    Text(step, Modifier.padding(top = 12.dp))
+            Text("Today's session", fontWeight = FontWeight.Bold)
+            Text("${lesson.steps.size} blocks · ${lesson.minutes} minutes. Tick each one off as you go.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        lesson.steps.forEachIndexed { i, step ->
+            val done = i in ticked
+            SectionCard(Modifier.alpha(if (done) 0.6f else 1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = done, onCheckedChange = { if (it) ticked.add(i) else ticked.remove(i) })
+                    Text(step.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Text("${step.minutes} min", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                Text(step.text)
+                step.exercise?.let { id ->
+                    TextButton(onClick = { state.openExercise = id }) { Text("Open exercise: timer, tab and metronome") }
                 }
             }
         }
