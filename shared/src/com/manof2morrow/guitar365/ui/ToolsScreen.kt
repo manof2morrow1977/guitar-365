@@ -1,12 +1,5 @@
 package com.manof2morrow.guitar365.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -49,17 +42,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.manof2morrow.guitar365.AppState
+import com.manof2morrow.guitar365.LocalPlatform
+import com.manof2morrow.guitar365.nowMs
 import com.manof2morrow.guitar365.Tool
 import com.manof2morrow.guitar365.audio.ChordAnalyzer
 import com.manof2morrow.guitar365.audio.Metronome
-import com.manof2morrow.guitar365.audio.MicInput
 import com.manof2morrow.guitar365.audio.Notes
 import com.manof2morrow.guitar365.audio.StrumListener
 import com.manof2morrow.guitar365.audio.detectPitch
@@ -93,18 +85,7 @@ fun ToolsScreen(state: AppState) {
 }
 
 @Composable
-private fun RequireMic(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    if (granted) content() else SectionCard {
-        Text("Microphone needed", fontWeight = FontWeight.Bold)
-        Text("The tuner and chord check listen to your guitar through the microphone. Audio is analysed on your phone and never saved or sent anywhere.")
-        Button(onClick = { launcher.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
-    }
-}
+private fun RequireMic(content: @Composable () -> Unit) = LocalPlatform.current.RequireMic(content)
 
 // ---------------------------------------------------------------- Tuner
 
@@ -117,36 +98,36 @@ private fun TunerPanel() {
     var locked by remember { mutableStateOf<Int?>(null) }
     var freq by remember { mutableFloatStateOf(-1f) }
     var lastHeard by remember { mutableLongStateOf(0L) }
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var now by remember { mutableLongStateOf(nowMs()) }
     var micError by remember { mutableStateOf(false) }
 
     // tick so the "holding" state fades out on time
-    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(200) } }
+    LaunchedEffect(Unit) { while (true) { now = nowMs(); delay(200) } }
 
+    val platform = LocalPlatform.current
     DisposableEffect(locked) {
-        val main = Handler(Looper.getMainLooper())
         val history = ArrayDeque<Float>()
         val target = locked?.let { Notes.freq(Notes.STRINGS[it].first) }
-        val mic = MicInput(4096, 2048) { frame ->
+        val mic = platform.openMic(4096, 2048) { frame ->
             val f = if (rms(frame) > 0.004f) {
                 if (target != null) detectPitch(frame, minHz = target * 0.7f, maxHz = target * 1.4f, threshold = 0.2f)
                 else detectPitch(frame, threshold = 0.2f)
             } else -1f
-            if (f > 0) main.post {
+            if (f > 0) platform.postToMain {
                 // reject single-frame octave jumps by taking the median of the last 7 readings
                 if (history.isNotEmpty() && abs(Notes.midi(f) - Notes.midi(history.last())) > 1.5f) history.clear()
                 history.addLast(f)
                 while (history.size > 7) history.removeFirst()
                 freq = history.sorted()[history.size / 2]
-                lastHeard = SystemClock.elapsedRealtime()
+                lastHeard = nowMs()
             }
         }
-        micError = !mic.start()
-        onDispose { mic.stop() }
+        micError = mic == null
+        onDispose { mic?.stop() }
     }
 
     if (micError) {
-        Text("Couldn't open the microphone. Is another app using it?", color = Bad)
+        Text("Couldn't open the microphone. ${platform.micHelp}", color = Bad)
         return
     }
 
@@ -252,7 +233,8 @@ private fun StringButton(label: String, selected: Boolean, highlight: Boolean, o
 
 @Composable
 fun MetronomeControls(bpm: Int, onBpm: (Int) -> Unit, compact: Boolean = false) {
-    val met = remember { Metronome() }
+    val platform = LocalPlatform.current
+    val met = remember { Metronome(platform) }
     var playing by remember { mutableStateOf(false) }
     var beat by remember { mutableIntStateOf(-1) }
     var beats by remember { mutableIntStateOf(4) }
@@ -295,7 +277,7 @@ fun MetronomeControls(bpm: Int, onBpm: (Int) -> Unit, compact: Boolean = false) 
         Text("Beats per bar", fontWeight = FontWeight.Bold)
         ChipRow(listOf(2, 3, 4, 6), beats, { "$it" }) { beats = it }
         OutlinedButton(onClick = {
-            val t = SystemClock.elapsedRealtime()
+            val t = nowMs()
             if (taps.isNotEmpty() && t - taps.last() > 2000) taps.clear()
             taps.add(t)
             while (taps.size > 5) taps.removeAt(0)
@@ -323,6 +305,7 @@ private enum class Listen { Off, Waiting, Hearing }
 
 @Composable
 private fun ChordCheckPanel(state: AppState) {
+    val platform = LocalPlatform.current
     val analyzer = remember { ChordAnalyzer() }
     var mode by remember { mutableStateOf(Listen.Off) }
     var level by remember { mutableFloatStateOf(0f) }
@@ -339,7 +322,7 @@ private fun ChordCheckPanel(state: AppState) {
     // Mic runs while listening is on; each strum is captured and judged automatically.
     DisposableEffect(mode != Listen.Off, target) {
         if (mode == Listen.Off) return@DisposableEffect onDispose { }
-        val main = Handler(Looper.getMainLooper())
+        val main = object { fun post(b: () -> Unit) = platform.postToMain(b) }
         val listener = StrumListener(
             analyzer,
             onLevel = { l -> main.post { level = l; if (mode == Listen.Hearing) hearingFrames++ } },
@@ -354,10 +337,10 @@ private fun ChordCheckPanel(state: AppState) {
                 }
             },
         )
-        val mic = MicInput(ChordAnalyzer.FRAME, ChordAnalyzer.HOP) { listener.feed(it) }
-        micError = !mic.start()
+        val mic = platform.openMic(ChordAnalyzer.FRAME, ChordAnalyzer.HOP) { listener.feed(it) }
+        micError = mic == null
         if (micError) mode = Listen.Off
-        onDispose { mic.stop() }
+        onDispose { mic?.stop() }
     }
 
     Text("Which chord are you playing?", fontWeight = FontWeight.Bold)
@@ -391,7 +374,7 @@ private fun ChordCheckPanel(state: AppState) {
             }
         }
         if (tries > 0) Text("$passes of $tries strums passed", style = MaterialTheme.typography.bodySmall)
-        if (micError) Text("Couldn't open the microphone. Is another app using it?", color = Bad)
+        if (micError) Text("Couldn't open the microphone. ${platform.micHelp}", color = Bad)
     }
 
     result?.let { ResultCard(it) }

@@ -47,6 +47,9 @@ android {
     buildFeatures {
         compose = true
     }
+    // Code shared with the Windows app (course, audio analysis, all screens)
+    sourceSets["main"].java.srcDir("../shared/src")
+    sourceSets["test"].java.srcDir("../shared/test")
 }
 
 dependencies {

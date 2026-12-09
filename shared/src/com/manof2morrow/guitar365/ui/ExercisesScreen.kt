@@ -1,7 +1,5 @@
 package com.manof2morrow.guitar365.ui
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.manof2morrow.guitar365.AppState
+import com.manof2morrow.guitar365.LocalPlatform
 import com.manof2morrow.guitar365.data.ExerciseCategory
 import com.manof2morrow.guitar365.data.Exercises
 import kotlinx.coroutines.delay
@@ -88,6 +87,7 @@ fun ExerciseDetail(state: AppState, id: String) {
     var left by remember(id) { mutableIntStateOf(total) }
     var running by remember(id) { mutableStateOf(false) }
     var logging by remember { mutableStateOf(false) }
+    val platform = LocalPlatform.current
 
     LaunchedEffect(running) {
         while (running && left > 0) {
@@ -96,7 +96,7 @@ fun ExerciseDetail(state: AppState, id: String) {
         }
         if (left == 0 && running) {
             running = false
-            try { ToneGenerator(AudioManager.STREAM_MUSIC, 90).startTone(ToneGenerator.TONE_PROP_BEEP2, 600) } catch (_: Exception) {}
+            platform.beep()
         }
     }
 

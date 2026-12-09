@@ -1,9 +1,5 @@
 package com.manof2morrow.guitar365.ui
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,13 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.manof2morrow.guitar365.AppState
+import com.manof2morrow.guitar365.LocalPlatform
 import com.manof2morrow.guitar365.Tool
 import com.manof2morrow.guitar365.data.Curriculum
-import com.manof2morrow.guitar365.reminders.Reminders
 
 @Composable
 fun TodayScreen(state: AppState) {
@@ -36,9 +31,7 @@ fun TodayScreen(state: AppState) {
     val day = p.currentDay
     val lesson = Curriculum.lesson(day)
     val week = Curriculum.week(lesson.week)
-    val context = LocalContext.current
-
-    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val platform = LocalPlatform.current
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -83,7 +76,7 @@ fun TodayScreen(state: AppState) {
             }
         }
 
-        SectionCard {
+        if (platform.supportsReminders) SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Daily reminder", fontWeight = FontWeight.Bold)
@@ -93,21 +86,20 @@ fun TodayScreen(state: AppState) {
                     )
                 }
                 Switch(checked = p.reminderOn, onCheckedChange = { on ->
-                    if (on && Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     p.setReminder(on, p.reminderMinutes)
-                    Reminders.apply(context, on, p.reminderMinutes)
+                    platform.applyReminder(on, p.reminderMinutes)
                 })
             }
             if (p.reminderOn) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         val m = (p.reminderMinutes - 30 + 1440) % 1440
-                        p.setReminder(true, m); Reminders.apply(context, true, m)
+                        p.setReminder(true, m); platform.applyReminder(true, m)
                     }) { Text("-30m") }
                     Text(formatTime(p.reminderMinutes), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = {
                         val m = (p.reminderMinutes + 30) % 1440
-                        p.setReminder(true, m); Reminders.apply(context, true, m)
+                        p.setReminder(true, m); platform.applyReminder(true, m)
                     }) { Text("+30m") }
                 }
             }

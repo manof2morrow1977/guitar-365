@@ -1,10 +1,7 @@
 package com.manof2morrow.guitar365.audio
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
-import android.os.Handler
-import android.os.Looper
+import com.manof2morrow.guitar365.Platform
+
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -13,7 +10,7 @@ import kotlin.math.sin
  * Sample-accurate metronome: writes click + silence into an audio stream,
  * so timing never drifts. BPM and beats-per-bar changes apply on the next beat.
  */
-class Metronome {
+class Metronome(private val platform: Platform) {
     @Volatile var bpm: Int = 70
     @Volatile var beatsPerBar: Int = 4
     @Volatile var accentFirst: Boolean = true
@@ -21,7 +18,6 @@ class Metronome {
 
     @Volatile private var running = false
     private var thread: Thread? = null
-    private val main = Handler(Looper.getMainLooper())
 
     private val accent = click(1760.0)
     private val normal = click(1100.0)
@@ -40,14 +36,7 @@ class Metronome {
         if (running) return
         running = true
         thread = Thread {
-            val minBuf = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(SAMPLE_RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(minBuf)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-            track.play()
+            val out = platform.openPcmOut(SAMPLE_RATE)
             var beat = 0
             val chunk = 512
             val silence = ShortArray(chunk)
@@ -56,19 +45,19 @@ class Metronome {
                     val samplesPerBeat = SAMPLE_RATE * 60 / bpm.coerceIn(20, 300)
                     if (beat >= beatsPerBar) beat = 0
                     val b = beat
-                    main.post { onBeat?.invoke(b) }
+                    platform.postToMain { onBeat?.invoke(b) }
                     val sound = if (b == 0 && accentFirst) accent else normal
-                    track.write(sound, 0, minOf(sound.size, samplesPerBeat))
+                    out.write(sound, 0, minOf(sound.size, samplesPerBeat))
                     var left = samplesPerBeat - sound.size
                     while (left > 0 && running) {
                         val n = minOf(chunk, left)
-                        track.write(silence, 0, n)
+                        out.write(silence, 0, n)
                         left -= n
                     }
                     beat++
                 }
             } finally {
-                track.pause(); track.flush(); track.release()
+                out.close()
             }
         }.apply { name = "metronome"; priority = Thread.MAX_PRIORITY; start() }
     }
@@ -77,6 +66,6 @@ class Metronome {
         running = false
         thread?.join(500)
         thread = null
-        main.post { onBeat?.invoke(-1) }
+        platform.postToMain { onBeat?.invoke(-1) }
     }
 }

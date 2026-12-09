@@ -1,4 +1,4 @@
-name: Build APK
+name: Build
 
 on:
   push:
@@ -6,24 +6,45 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
-
+      - name: Build debug APK and run tests
+        run: gradle :app:assembleDebug :app:testDebugUnitTest --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: Guitar365-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Build Windows installer and portable app
+        run: gradle :desktop:packageMsi :desktop:createDistributable --no-daemon
+      - name: Zip portable version
+        shell: pwsh
+        run: Compress-Archive -Path desktop/build/compose/binaries/main/app/Guitar365 -DestinationPath Guitar365-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guitar365-windows-installer
+          path: desktop/build/compose/binaries/main/msi/*.msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guitar365-windows-portable
+          path: Guitar365-portable.zip

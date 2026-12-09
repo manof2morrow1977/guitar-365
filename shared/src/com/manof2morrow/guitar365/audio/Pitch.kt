@@ -1,9 +1,5 @@
 package com.manof2morrow.guitar365.audio
 
-import android.annotation.SuppressLint
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
@@ -11,68 +7,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 const val SAMPLE_RATE = 44100
-
-/**
- * Reads the microphone on a background thread and hands out a sliding
- * window of [frameSize] samples every [hop] samples.
- */
-class MicInput(
-    private val frameSize: Int,
-    private val hop: Int,
-    private val onFrame: (FloatArray) -> Unit,
-) {
-    @Volatile private var running = false
-    private var thread: Thread? = null
-
-    /** Call only after RECORD_AUDIO has been granted. Returns false if the mic couldn't open. */
-    @SuppressLint("MissingPermission")
-    fun start(): Boolean {
-        if (running) return true
-        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, hop * 2 * 4),
-            )
-        } catch (e: Exception) {
-            return false
-        }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            rec.release()
-            return false
-        }
-        running = true
-        thread = Thread {
-            val window = FloatArray(frameSize)
-            val chunk = ShortArray(hop)
-            try {
-                rec.startRecording()
-                while (running) {
-                    var got = 0
-                    while (got < hop && running) {
-                        val n = rec.read(chunk, got, hop - got)
-                        if (n <= 0) break
-                        got += n
-                    }
-                    if (got < hop) continue
-                    System.arraycopy(window, hop, window, 0, frameSize - hop)
-                    for (i in 0 until hop) window[frameSize - hop + i] = chunk[i] / 32768f
-                    onFrame(window.copyOf())
-                }
-            } finally {
-                try { rec.stop() } catch (_: Exception) {}
-                rec.release()
-            }
-        }.apply { name = "mic"; start() }
-        return true
-    }
-
-    fun stop() {
-        running = false
-        thread?.join(500)
-        thread = null
-    }
-}
 
 fun rms(x: FloatArray): Float {
     var s = 0.0

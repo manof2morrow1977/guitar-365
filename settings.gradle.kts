@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Guitar365"
 include(":app")
+include(":desktop")

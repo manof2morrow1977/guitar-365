@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.manof2morrow.guitar365.MainActivity
+import com.manof2morrow.guitar365.PrefsStore
 import com.manof2morrow.guitar365.R
 import com.manof2morrow.guitar365.data.Progress
 import java.time.LocalDateTime
@@ -67,14 +68,14 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!Progress.practicedToday(context)) Reminders.show(context)
+        if (!Progress.practicedToday(PrefsStore(context))) Reminders.show(context)
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        val (on, minutes) = Progress.reminderSettings(context)
+        val (on, minutes) = Progress.reminderSettings(PrefsStore(context))
         Reminders.apply(context, on, minutes)
     }
 }

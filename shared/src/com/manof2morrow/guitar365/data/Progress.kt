@@ -1,6 +1,6 @@
 package com.manof2morrow.guitar365.data
 
-import android.content.Context
+import com.manof2morrow.guitar365.KeyValueStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -19,8 +19,7 @@ data class LogEntry(
 )
 
 /** All saved state. Lives in SharedPreferences so it survives app updates. */
-class Progress(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class Progress(private val prefs: KeyValueStore) {
 
     /** Lesson day -> epoch day it was completed. */
     val completed = mutableStateMapOf<Int, Long>()
@@ -32,7 +31,7 @@ class Progress(context: Context) {
         private set
 
     init {
-        completed.putAll(readCompleted(prefs.getString(KEY_COMPLETED, "") ?: ""))
+        completed.putAll(readCompleted(prefs.getString(KEY_COMPLETED, "")))
         val arr = JSONArray(prefs.getString(KEY_LOG, "[]"))
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -74,7 +73,7 @@ class Progress(context: Context) {
     fun setReminder(on: Boolean, minutes: Int) {
         reminderOn = on
         reminderMinutes = minutes
-        prefs.edit().putBoolean(KEY_REMINDER_ON, on).putInt(KEY_REMINDER_MIN, minutes).apply()
+        prefs.put(KEY_REMINDER_ON, on); prefs.put(KEY_REMINDER_MIN, minutes)
     }
 
     private fun activeDays(): Set<Long> = completed.values.toSet() + log.map { it.epochDay }
@@ -112,7 +111,7 @@ class Progress(context: Context) {
     val practicedToday: Boolean get() = LocalDate.now().toEpochDay() in activeDays()
 
     private fun saveCompleted() {
-        prefs.edit().putString(KEY_COMPLETED, completed.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+        prefs.put(KEY_COMPLETED, completed.entries.joinToString(",") { "${it.key}:${it.value}" })
     }
 
     private fun saveLog() {
@@ -123,11 +122,11 @@ class Progress(context: Context) {
                 it.lessonDay?.let { d -> put("lesson", d) }
             })
         }
-        prefs.edit().putString(KEY_LOG, arr.toString()).apply()
+        prefs.put(KEY_LOG, arr.toString())
     }
 
     companion object {
-        private const val PREFS = "guitar365"
+        const val PREFS = "guitar365"
         private const val KEY_COMPLETED = "completed"
         private const val KEY_LOG = "log"
         const val KEY_REMINDER_ON = "reminder_on"
@@ -139,17 +138,15 @@ class Progress(context: Context) {
         }.toMap()
 
         /** Used by the reminder (no UI running). */
-        fun practicedToday(context: Context): Boolean {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun practicedToday(prefs: KeyValueStore): Boolean {
             val today = LocalDate.now().toEpochDay()
-            if (readCompleted(prefs.getString(KEY_COMPLETED, "") ?: "").values.contains(today)) return true
+            if (readCompleted(prefs.getString(KEY_COMPLETED, "")).values.contains(today)) return true
             val arr = JSONArray(prefs.getString(KEY_LOG, "[]"))
             for (i in 0 until arr.length()) if (arr.getJSONObject(i).getLong("date") == today) return true
             return false
         }
 
-        fun reminderSettings(context: Context): Pair<Boolean, Int> {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun reminderSettings(prefs: KeyValueStore): Pair<Boolean, Int> {
             return prefs.getBoolean(KEY_REMINDER_ON, false) to prefs.getInt(KEY_REMINDER_MIN, 19 * 60)
         }
     }
