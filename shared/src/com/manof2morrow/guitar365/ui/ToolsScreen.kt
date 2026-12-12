@@ -315,7 +315,7 @@ private fun ChordCheckPanel(state: AppState) {
     var tries by remember { mutableIntStateOf(0) }
     var micError by remember { mutableStateOf(false) }
 
-    val unlocked = Curriculum.chordsUnlockedBy(state.progress.currentDay)
+    val unlocked = state.unlockedChords()
     val choices = Chords.all.filter { it.name in unlocked || it.name == state.checkTarget }
     val target = Chords[state.checkTarget] ?: Chords.all.first()
 

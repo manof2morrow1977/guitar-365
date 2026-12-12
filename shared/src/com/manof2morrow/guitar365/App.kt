@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.manof2morrow.guitar365.data.Curriculum
+import com.manof2morrow.guitar365.data.PowerChordPlan
 import com.manof2morrow.guitar365.data.Progress
 import com.manof2morrow.guitar365.ui.ChordsScreen
 import com.manof2morrow.guitar365.ui.CourseScreen
@@ -42,6 +44,7 @@ import com.manof2morrow.guitar365.ui.ExerciseDetail
 import com.manof2morrow.guitar365.ui.ExercisesScreen
 import com.manof2morrow.guitar365.ui.LessonScreen
 import com.manof2morrow.guitar365.ui.LogScreen
+import com.manof2morrow.guitar365.ui.PlanLessonScreen
 import com.manof2morrow.guitar365.ui.TodayScreen
 import com.manof2morrow.guitar365.ui.ToolsScreen
 
@@ -60,31 +63,40 @@ class AppState(val progress: Progress) {
     var tab by mutableStateOf(Tab.Today)
     var openLesson by mutableStateOf<Int?>(null)
     var openExercise by mutableStateOf<String?>(null)
+    var openPlanDay by mutableStateOf<Int?>(null)
     var showLog by mutableStateOf(false)
     var tool by mutableStateOf(Tool.Tuner)
     var metronomeBpm by mutableStateOf(70)
     var checkTarget by mutableStateOf("Em")
 
-    val canGoBack get() = openExercise != null || openLesson != null || showLog || tab != Tab.Today
+    val canGoBack get() = openExercise != null || openLesson != null || openPlanDay != null || showLog || tab != Tab.Today
+
+    /** Chords from the course so far, plus the power chord plan once it's started. */
+    fun unlockedChords(): Set<String> {
+        val course = Curriculum.chordsUnlockedBy(progress.currentDay)
+        return if (progress.planActive || progress.planCompleted.isNotEmpty()) course + PowerChordPlan.chords else course
+    }
 
     fun back() {
         when {
             openExercise != null -> openExercise = null
             openLesson != null -> openLesson = null
+            openPlanDay != null -> openPlanDay = null
             showLog -> showLog = false
             else -> tab = Tab.Today
         }
     }
 
     fun select(t: Tab) {
-        openLesson = null; openExercise = null; showLog = false; tab = t
+        openLesson = null; openExercise = null; openPlanDay = null; showLog = false; tab = t
     }
 
-    fun isSelected(t: Tab) = tab == t && openLesson == null && openExercise == null && !showLog
+    fun isSelected(t: Tab) = tab == t && openLesson == null && openExercise == null && openPlanDay == null && !showLog
 
     fun openTool(t: Tool) {
         tool = t
         openLesson = null
+        openPlanDay = null
         openExercise = null
         showLog = false
         tab = Tab.Tools
@@ -170,6 +182,7 @@ private fun Content(state: AppState) {
     when {
         exercise != null -> ExerciseDetail(state, exercise)
         lesson != null -> LessonScreen(state, lesson)
+        state.openPlanDay != null -> PlanLessonScreen(state, state.openPlanDay!!)
         state.showLog -> LogScreen(state)
         else -> when (state.tab) {
             Tab.Today -> TodayScreen(state)

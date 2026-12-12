@@ -182,6 +182,43 @@ object Exercises {
             ),
             tip = "Keep your wrist loose. Tension kills funk."),
 
+        Exercise("palm-mute", "Palm muting", ExerciseCategory.Strumming, 5, 70, 1,
+            "The chunky, muted rock sound.",
+            listOf(
+                "Rest the edge of your picking hand (below the little finger) on the strings, right where they meet the bridge.",
+                "Pick the open low E string with downstrokes, two per click. It should sound short and chunky but still have a pitch.",
+                "Slide your palm towards the neck until the note dies, then back towards the bridge until it rings freely. The sweet spot is in between.",
+                "Now palm-mute a power chord. Keep your palm in place and move only from the wrist.",
+            ),
+            tip = "Keep your palm relaxed. Pressing harder makes the notes go sharp and dead."),
+        Exercise("power-shift", "Power chord shifts", ExerciseCategory.Changes, 5, 60, 1,
+            "Move one locked shape cleanly around the neck.",
+            listOf(
+                "Make the power chord shape: index on the low E string, ring and pinky two frets higher on the A and D strings.",
+                "Line 1: 5th fret (A5), 3rd fret (G5), 1st fret (F5), back to the 3rd. One bar of downstrokes each.",
+                "Line 2: bigger jumps. 1st fret (F5) to 6th (Bb5), 4th (Ab5) to 9th (Db5).",
+                "Ease off the pressure as you move, keep the shape locked, and press again when you land.",
+            ),
+            tab = """
+                e|----------------|  |----------------|
+                B|----------------|  |----------------|
+                G|----------------|  |----------------|
+                D|-7---5---3---5--|  |-3---8---6---11-|
+                A|-7---5---3---5--|  |-3---8---6---11-|
+                E|-5---3---1---3--|  |-1---6---4---9--|
+                  A5  G5  F5  G5      F5  Bb5 Ab5 Db5
+            """.trimIndent(),
+            tip = "Look at the target fret before you move. Your hand follows your eyes."),
+        Exercise("choke-mute", "Choke and scratch", ExerciseCategory.Strumming, 5, 70, 1,
+            "Stop a chord dead and play muted 'scratch' strums.",
+            listOf(
+                "Strum a power chord and let it ring.",
+                "Now relax your fretting fingers so they still touch the strings but don't press them down. The sound stops instantly. That's a choke.",
+                "Strum while the strings are relaxed: you get a percussive 'chk'. That's a scratch.",
+                "Alternate: 2 ringing strums, 2 scratches. Then 1 ring, 3 scratches.",
+            ),
+            tip = "Keep the strumming hand moving the whole time. Only the fretting hand changes."),
+
         // ---------------- Chord changes
         Exercise("one-minute", "One-minute changes", ExerciseCategory.Changes, 5, null, 7,
             "The fastest way to get chord changes smooth.",

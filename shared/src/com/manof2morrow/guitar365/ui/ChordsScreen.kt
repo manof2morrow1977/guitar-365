@@ -29,7 +29,7 @@ import com.manof2morrow.guitar365.data.Curriculum
 
 @Composable
 fun ChordsScreen(state: AppState) {
-    val unlocked = Curriculum.chordsUnlockedBy(state.progress.currentDay)
+    val unlocked = state.unlockedChords()
     var showAll by remember { mutableStateOf(false) }
     val list = if (showAll) Chords.all else Chords.all.filter { it.name in unlocked }
 

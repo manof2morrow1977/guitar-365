@@ -7,6 +7,7 @@ import com.manof2morrow.guitar365.data.Chord
 import com.manof2morrow.guitar365.data.Chords
 import com.manof2morrow.guitar365.data.Curriculum
 import com.manof2morrow.guitar365.data.Exercises
+import com.manof2morrow.guitar365.data.PowerChordPlan
 import com.manof2morrow.guitar365.audio.StrumListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -66,6 +67,23 @@ class CoreTest {
         println(Exercises["spider"]!!.tab!!.lines().take(6).joinToString("\n"))
     }
 
+    @Test fun powerChordPlan() {
+        assertEquals(21, PowerChordPlan.lessons.size)
+        PowerChordPlan.lessons.forEachIndexed { i, l ->
+            assertEquals(i + 1, l.day)
+            assertTrue("plan day ${l.day} is ${l.minutes} min", l.minutes in 15..20)
+            l.chords.forEach { assertNotNull("plan day ${l.day}: unknown chord $it", Chords[it]) }
+            l.steps.forEach { st -> st.exercise?.let { assertNotNull("plan day ${l.day}: unknown exercise $it", Exercises[it]) } }
+        }
+        PowerChordPlan.chords.forEach { assertNotNull(it, Chords[it]) }
+        assertEquals(setOf(10, 5), Chords["Bb5"]!!.pitchClasses)   // Bb F
+        assertEquals(setOf(8, 3), Chords["Ab5"]!!.pitchClasses)    // Ab Eb
+        assertEquals(setOf(1, 8), Chords["Db5"]!!.pitchClasses)    // Db Ab
+        assertEquals(setOf(9, 4), Chords["A5 (5th fret)"]!!.pitchClasses)
+        println("Plan minutes: " + PowerChordPlan.lessons.joinToString { "${it.minutes}" })
+        println(Exercises["power-shift"]!!.tab)
+    }
+
     @Test fun chordPitchClasses() {
         assertEquals(setOf(4, 7, 11), Chords["Em"]!!.pitchClasses)      // E G B
         assertEquals(setOf(0, 4, 7), Chords["C"]!!.pitchClasses)        // C E G
@@ -81,7 +99,7 @@ class CoreTest {
         assertEquals(setOf(11, 2, 6, 9), Chords["Bm7"]!!.pitchClasses)
         // every major/minor triad named chord contains its root
         Chords.all.forEach { c ->
-            val root = Chord.NOTE_NAMES.indexOf(c.name.takeWhile { it != ' ' }.let { n -> if (n.length > 1 && n[1] in "#b") n.substring(0, 2) else n.substring(0, 1) }.replace("Bb", "A#"))
+            val root = Chord.NOTE_NAMES.indexOf(c.name.takeWhile { it != ' ' }.let { n -> if (n.length > 1 && n[1] in "#b") n.substring(0, 2) else n.substring(0, 1) }.replace("Bb", "A#").replace("Db", "C#").replace("Ab", "G#"))
             assertTrue("${c.name} missing root", root in c.pitchClasses)
         }
     }

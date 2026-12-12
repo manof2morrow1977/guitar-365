@@ -40,26 +40,87 @@ import com.manof2morrow.guitar365.AppState
 import com.manof2morrow.guitar365.Tool
 import com.manof2morrow.guitar365.data.Chords
 import com.manof2morrow.guitar365.data.Curriculum
+import com.manof2morrow.guitar365.data.Lesson
+import com.manof2morrow.guitar365.data.PowerChordPlan
 
-@OptIn(ExperimentalLayoutApi::class)
+/** A day of the 365-day course. */
 @Composable
 fun LessonScreen(state: AppState, day: Int) {
     val p = state.progress
     val lesson = Curriculum.lesson(day)
-    val week = Curriculum.week(lesson.week)
-    val isDone = day in p.completed
-    val ticked = remember(day) { mutableStateListOf<Int>() }
+    LessonView(
+        state = state,
+        lesson = lesson,
+        key = "course-$day",
+        header = "Week ${lesson.week} · ${Curriculum.week(lesson.week).title}",
+        title = "Day $day: ${lesson.title}",
+        isDone = day in p.completed,
+        hasPrev = day > 1,
+        hasNext = day < Curriculum.TOTAL_DAYS,
+        onBack = { state.openLesson = null },
+        onPrev = { state.openLesson = day - 1 },
+        onNext = { state.openLesson = day + 1 },
+        nextLabel = "Next: day ${day + 1}",
+        completeLabel = "Mark day $day complete",
+        onComplete = { m, n -> p.complete(day, m, n) },
+        onUndo = { p.uncomplete(day) },
+    )
+}
+
+/** A day of the teacher's power chord plan. */
+@Composable
+fun PlanLessonScreen(state: AppState, day: Int) {
+    val p = state.progress
+    val lesson = PowerChordPlan.lesson(day)
+    LessonView(
+        state = state,
+        lesson = lesson,
+        key = "plan-$day",
+        header = "${PowerChordPlan.TITLE} · Week ${lesson.week}: ${PowerChordPlan.weekTitles[lesson.week - 1]}",
+        title = "Day $day of ${PowerChordPlan.DAYS}: ${lesson.title}",
+        isDone = day in p.planCompleted,
+        hasPrev = day > 1,
+        hasNext = day < PowerChordPlan.DAYS,
+        onBack = { state.openPlanDay = null },
+        onPrev = { state.openPlanDay = day - 1 },
+        onNext = { state.openPlanDay = day + 1 },
+        nextLabel = "Next: day ${day + 1}",
+        completeLabel = "Mark day $day complete",
+        onComplete = { m, n -> p.completePlanDay(day, m, n) },
+        onUndo = { p.uncompletePlanDay(day) },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LessonView(
+    state: AppState,
+    lesson: Lesson,
+    key: String,
+    header: String,
+    title: String,
+    isDone: Boolean,
+    hasPrev: Boolean,
+    hasNext: Boolean,
+    onBack: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    nextLabel: String,
+    completeLabel: String,
+    onComplete: (minutes: Int, note: String) -> Unit,
+    onUndo: () -> Unit,
+) {
+    val ticked = remember(key) { mutableStateListOf<Int>() }
     var showComplete by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { state.openLesson = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Week ${lesson.week} · ${week.title}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary)
-            IconButton(onClick = { state.openLesson = day - 1 }, enabled = day > 1) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day") }
-            IconButton(onClick = { state.openLesson = day + 1 }, enabled = day < Curriculum.TOTAL_DAYS) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text(header, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            IconButton(onClick = onPrev, enabled = hasPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day") }
+            IconButton(onClick = onNext, enabled = hasNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day") }
         }
-        ScreenTitle("Day $day: ${lesson.title}", "${lesson.focus}  ·  ${lesson.minutes} min")
+        ScreenTitle(title, "${lesson.focus}  ·  ${lesson.minutes} min")
 
         SectionCard {
             Text("Today's session", fontWeight = FontWeight.Bold)
@@ -110,10 +171,10 @@ fun LessonScreen(state: AppState, day: Int) {
 
         if (isDone) {
             Text("✓ Completed", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = { p.uncomplete(day) }, modifier = Modifier.fillMaxWidth()) { Text("Mark as not done") }
-            if (day < Curriculum.TOTAL_DAYS) Button(onClick = { state.openLesson = day + 1 }, modifier = Modifier.fillMaxWidth()) { Text("Next: day ${day + 1}") }
+            OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth()) { Text("Mark as not done") }
+            if (hasNext) Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text(nextLabel) }
         } else {
-            Button(onClick = { showComplete = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Mark day $day complete") }
+            Button(onClick = { showComplete = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(completeLabel) }
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -125,7 +186,7 @@ fun LessonScreen(state: AppState, day: Int) {
             defaultMinutes = lesson.minutes,
             onDismiss = { showComplete = false },
             onConfirm = { minutes, note ->
-                p.complete(day, minutes, note)
+                onComplete(minutes, note)
                 showComplete = false
             },
         )
